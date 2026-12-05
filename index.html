@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>熊猫债 · 开场</title>
+<style>
+:root{
+  --red:#B82208;          /* 字色均值，放大后接管全屏 */
+  --zoom:30;              /* 最后一帧放大的倍数 */
+  --zoom-dur:700ms;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:#0B0B0B;
+  display:grid;place-items:center;
+  overflow:hidden;cursor:pointer;
+  font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+
+/* PPT 画布：固定 16:9，等比缩到窗口里 */
+.canvas{
+  position:relative;
+  width:min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio:16 / 9;
+  background:#fff;
+  overflow:hidden;
+  user-select:none;
+}
+
+.canvas video,
+.canvas .still{
+  position:absolute;inset:0;
+  width:100%;height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+/* 视频：点击后直接切上来。首帧本身是白的，硬切看不出接缝 */
+.canvas video{opacity:0}
+.canvas.playing video{opacity:1}
+
+/* 定格帧：盖在视频上，放大时它就是主角 */
+.canvas .still{
+  opacity:0;
+  transform-origin:52.73% 61.81%;   /* 猫字内部最实的那块：x 675 / 1280，y 445 / 720 */
+  transform:scale(1);
+  transition:transform var(--zoom-dur) cubic-bezier(.82,0,.96,.08),
+             opacity .16s linear;
+  will-change:transform;
+  backface-visibility:hidden;
+}
+.canvas.held .still{opacity:1}
+.canvas.zoom .still{transform:scale(var(--zoom))}
+
+/* 红幕：放大到后半程压上来，结局是满屏红 */
+.canvas .veil{
+  position:absolute;inset:0;background:var(--red);
+  opacity:0;transition:opacity 320ms linear;
+}
+.canvas.zoom .veil{opacity:1;transition-delay:460ms}
+
+
+/* 复位时一刀切掉所有过渡 */
+.canvas.instant *{transition:none!important}
+
+</style>
+</head>
+<body>
+
+<div class="canvas" id="canvas">
+  <video id="vid" src="clip.mp4" preload="auto" muted playsinline></video>
+  <img class="still" id="still" src="last.png" alt="">
+  <div class="veil"></div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('canvas');
+  const vid    = document.getElementById('vid');
+  // 0 = 白屏  1 = 正在播  2 = 定格  3 = 放大完
+  let state = 0;
+
+  const ZOOM_TOTAL = 1200 + 60;   // 放大 + 一点余量
+
+  function advance(){
+    if (state === 0) playing();
+    else if (state === 2) zoom();
+    else if (state === 3) reset();
+  }
+
+  async function playing(){
+    state = 1;
+    canvas.classList.add('playing');
+    // 全屏要在用户手势里调，失败无所谓
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    } catch (e) {}
+    vid.currentTime = 0;
+    const p = vid.play();
+    if (p && p.catch) p.catch(function(){ /* 被策略拦了也不影响画面 */ });
+  }
+
+  vid.addEventListener('ended', function(){
+    if (state !== 1) return;
+    state = 2;
+    canvas.classList.add('held');   // 把最后一帧的静图顶上来，放大它
+  });
+
+  function zoom(){
+    state = 3;
+    canvas.classList.add('zoom');
+  }
+
+  function reset(){
+    state = 0;
+    canvas.classList.add('instant');
+    canvas.classList.remove('playing','held','zoom');
+    void canvas.offsetWidth;
+    canvas.classList.remove('instant');
+    vid.pause();
+    vid.currentTime = 0;
+  }
+
+  canvas.addEventListener('click', advance);
+  document.addEventListener('keydown', function(e){
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight'){ e.preventDefault(); advance(); }
+    if (e.key === 'r' || e.key === 'R'){ reset(); }
+  });
+})();
+</script>
+</body>
+</html>
